@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FTA 产地证生成系统</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--primary:#1f6feb;--primary-dark:#1158c7;--bg:#f4f7fb;--card:#fff;--border:#d9e2ee;--text:#1f2937;--muted:#64748b;--success:#0f9d58;--danger:#dc2626;--shadow:0 4px 16px rgba(15,42,80,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei","Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+header{background:linear-gradient(120deg,#1158c7,#1f6feb);color:#fff;padding:16px 28px;display:flex;align-items:center;gap:14px;box-shadow:var(--shadow)}
+header h1{font-size:20px;font-weight:600;letter-spacing:.5px}
+header .sub{font-size:12px;opacity:.85;margin-left:auto}
+.wrap{max-width:1440px;margin:22px auto;padding:0 24px;display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.card-h{padding:14px 18px;border-bottom:1px solid var(--border);font-weight:600;color:#0f3b73;display:flex;align-items:center;gap:8px}
+.card-b{padding:18px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:600}
+input,select,textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:9px 11px;font-size:14px;font-family:inherit;background:#fff;outline:none;transition:.15s}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(31,111,235,.12)}
+.field{margin-bottom:14px}
+.btn{border:0;border-radius:6px;padding:9px 16px;font-size:14px;cursor:pointer;font-weight:600;font-family:inherit;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-dark)}
+.btn-ghost{background:#eef4ff;color:var(--primary)}
+.btn-ghost:hover{background:#dbe9ff}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn-danger{background:#fee2e2;color:var(--danger)}
+.btn-block{width:100%;justify-content:center}
+.tip{background:#f0f7ff;border-left:3px solid var(--primary);padding:10px 12px;border-radius:4px;font-size:12px;color:#34506e;margin-top:14px}
+.tip b{color:var(--primary)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f7fafc;text-align:left;padding:10px 12px;color:#475569;font-weight:600;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid #eef2f7;vertical-align:top}
+tr:hover td{background:#fafcff}
+.empty{text-align:center;color:var(--muted);padding:48px 12px}
+.tag{display:inline-block;background:#e0f2fe;color:#0369a1;border-radius:20px;padding:2px 9px;font-size:11px;margin-right:4px}
+.pill{display:inline-block;background:#dcfce7;color:#15803d;border-radius:20px;padding:2px 9px;font-size:11px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.prod-row td{padding:7px 8px}
+.prod-row input,.prod-row select{padding:6px 8px;font-size:12px}
+.section-title{font-size:13px;font-weight:700;color:#0f3b73;margin:20px 0 10px;padding-left:9px;border-left:3px solid var(--primary)}
+.hidden{display:none!important}
+.notice{padding:11px 14px;border-radius:6px;font-size:13px;margin-bottom:14px}
+.notice.ok{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+.notice.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.notice.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.footer{text-align:center;color:var(--muted);font-size:12px;padding:26px 0 40px}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}.grid2,.grid3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>FTA 产地证生成系统</h1>
+  <span class="sub">清关单据检索 · 品名匹配拆分 · 模板化产地证导出</span>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <div class="card-h">清关单据查询</div>
+    <div class="card-b">
+      <div class="field">
+        <label>查询条件</label>
+        <select id="searchType">
+          <option value="all">全部（智能匹配）</option>
+          <option value="invoiceNo">发票编号 / 票据号</option>
+          <option value="contractNo">合同号</option>
+          <option value="customer">客户名称</option>
+          <option value="product">英文品名</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>搜索词</label>
+        <input id="keyword" placeholder="例如：SCC260929 / GHANDA / SCARF" onkeydown="if(event.key==='Enter')doSearch()">
+      </div>
+      <button class="btn btn-primary btn-block" onclick="doSearch()">查询单据</button>
+      <div class="tip">
+        <b>逻辑说明：</b>输入发票号或合同号检索清关单据；系统按<b>提单品名</b>匹配清关发票清单品名，自动提取件数 / 毛重 / 金额，HS 编码取自报关单，最终按模板生成 FTA 产地证。
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card" id="resultCard">
+      <div class="card-h">查询结果 <span id="resultCount" style="font-weight:400;color:var(--muted);font-size:12px"></span></div>
+      <div class="card-b" id="resultBody">
+        <div class="empty">请输入搜索词查询清关单据</div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="editorCard" style="margin-top:22px">
+      <div class="card-h">产地证编辑 <span id="editInvoice" style="font-weight:400;color:var(--muted);font-size:12px;margin-left:auto"></span></div>
+      <div class="card-b">
+        <div id="msg"></div>
+        <div class="section-title">单据信息</div>
+        <div class="grid3">
+          <div class="field"><label>合同号</label><input id="f_contract"></div>
+          <div class="field"><label>发票号码</label><input id="f_invoiceNo"></div>
+          <div class="field"><label>发票日期</label><input id="f_invoiceDate"></div>
+          <div class="field"><label>开船日期</label><input id="f_shipDate"></div>
+          <div class="field"><label>出运港</label><input id="f_pol"></div>
+          <div class="field"><label>目的港/目的国</label><input id="f_pod"></div>
+          <div class="field"><label>出运方式</label><input id="f_transport"></div>
+          <div class="field"><label>船名航次</label><input id="f_vessel"></div>
+          <div class="field"><label>唛头</label><input id="f_marks"></div>
+          <div class="field"><label>注册号</label><input id="f_regNo"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>我司抬头（中文）</label><input id="f_companyCn"></div>
+          <div class="field"><label>我司抬头（英文）</label><input id="f_companyEn"></div>
+          <div class="field"><label>我司地址（英文）</label><textarea id="f_address" rows="2"></textarea></div>
+          <div class="field"><label>客人信息</label><textarea id="f_customer" rows="3"></textarea></div>
+        </div>
+
+        <div class="section-title">货物信息（提单品名 → 匹配清关发票清单拆分）</div>
+        <div class="toolbar">
+          <button class="btn btn-ghost btn-sm" onclick="addProduct()">+ 添加品名</button>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('invoiceFile').click()">导入清关发票清单</button>
+          <input type="file" id="invoiceFile" accept=".xls,.xlsx,.csv" class="hidden" onchange="importInvoice(event)">
+          <button class="btn btn-ghost btn-sm" onclick="autoMatch()">按品名匹配数据</button>
+          <button class="btn btn-ghost btn-sm" onclick="calcTotals()">汇总合计</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:34%">英文品名 / 中文品名</th><th style="width:18%">HS 编码</th>
+            <th style="width:12%">件数</th><th style="width:12%">毛重</th><th style="width:14%">金额</th><th style="width:10%">操作</th>
+          </tr></thead>
+          <tbody id="prodBody"></tbody>
+        </table>
+        <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="generateCert()">生成并下载 FTA 产地证</button>
+          <button class="btn btn-ghost" onclick="document.getElementById('editorCard').classList.add('hidden')">收起</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="footer">输出文件基于原始 SCC260929 FTA 模板生成，保留其格式、字体、边框与合并单元格。</div>
+
+<script>
+/* ============ 模拟清关单据数据库（可按实际 ERP 数据替换） ============ */
+const DB=[
+  {
+    id:'SCC260929', invoiceNo:'SCC260929', contractNos:'SCC260929;SCC2608276;SCC2609208;SCC2608200;SCC2609175  无',
+    invoiceDate:'2026年11月6日', shipDate:'2026年11月17日', pol:'NINGBO', pod:'MELBOURNE', transport:'BY SEA',
+    vessel:'', marks:'GHANDA/KHRMA', regNo:' YW400',
+    companyCn:'义乌市利拉服饰有限公司', companyEn:'LILLA ACCESSORIES CO.,LIMITED',
+    address:'17TH FLOOR, NO. J11 SHANGCHENG AVENUE, FUTIAN SUBDISTRICT, YIWU CITY, ZHEJIANG PROVINCE, CHINA',
+    customer:'GHANDA CLOTHING5\r\n5-7 GRAVEL PITS ROAD, SOUTH GEELONG, VIC 3220\r\nAUSTRALIA',
+    products:[
+      {en:'WOMENS SQUARE SCARF',cn:'女士方巾',hs:'4202220000',qty:38,gw:218.5,amt:8600},
+      {en:'LADIES’ SCARF',cn:'女士围巾',hs:'6117100000',qty:30,gw:180.2,amt:7200},
+      {en:'HEADBAND',cn:'头带',hs:'6117100000',qty:22,gw:120.4,amt:4300},
+      {en:'BRACELET',cn:'手链',hs:'7117900000',qty:18,gw:96.8,amt:3800},
+      {en:'HANDBAG',cn:'手袋',hs:'4202220000',qty:16,gw:103.0,amt:4245}
+    ]
+  },
+  {
+    id:'SCC2608276', invoiceNo:'SCC2608276', contractNos:'SCC2608276  无',
+    invoiceDate:'2026年10月22日', shipDate:'2026年11月2日', pol:'NINGBO', pod:'SYDNEY', transport:'BY SEA',
+    vessel:'COSCO SHIPPING / 028E', marks:'GHANDA/SYD', regNo:' YW400',
+    companyCn:'义乌市利拉服饰有限公司', companyEn:'LILLA ACCESSORIES CO.,LIMITED',
+    address:'17TH FLOOR, NO. J11 SHANGCHENG AVENUE, FUTIAN SUBDISTRICT, YIWU CITY, ZHEJIANG PROVINCE, CHINA',
+    customer:'GHANDA CLOTHING5\r\n5-7 GRAVEL PITS ROAD, SOUTH GEELONG, VIC 3220\r\nAUSTRALIA',
+    products:[
+      {en:'LADIES SCARF',cn:'女士围巾',hs:'6117100000',qty:50,gw:265.0,amt:9800},
+      {en:'HANDBAG',cn:'手袋',hs:'4202220000',qty:20,gw:140.5,amt:5600}
+    ]
+  }
+];
+
+let current=null, invoiceRows=[];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function norm(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9\u4e00-\u9fa5]/g,'');}
+
+function doSearch(){
+  const kw=document.getElementById('keyword').value.trim();
+  const type=document.getElementById('searchType').value;
+  const body=document.getElementById('resultBody');
+  if(!kw){body.innerHTML='<div class="empty">请输入搜索词</div>';document.getElementById('resultCount').textContent='';return;}
+  let list=[];
+  DB.forEach(d=>{
+    let hit=false;
+    const n=norm(kw);
+    if(type==='all') hit=[d.invoiceNo,d.contractNos,d.customer,d.pol,d.pod].concat(d.products.map(p=>p.en)).some(v=>norm(v).includes(n));
+    else if(type==='invoiceNo') hit=norm(d.invoiceNo).includes(n)||norm(d.contractNos).includes(n);
+    else if(type==='contractNo') hit=norm(d.contractNos).includes(n);
+    else if(type==='customer') hit=norm(d.customer).includes(n);
+    else if(type==='product') hit=d.products.some(p=>norm(p.en).includes(n));
+    if(hit) list.push(d);
+  });
+  document.getElementById('resultCount').textContent='共 '+list.length+' 条';
+  if(!list.length){body.innerHTML='<div class="empty">未找到匹配的清关单据</div>';return;}
+  let h='<table><thead><tr><th>发票编号</th><th>客户</th><th>目的港</th><th>开船日期</th><th>品名数</th><th>操作</th></tr></thead><tbody>';
+  list.forEach(d=>{
+    h+='<tr><td><b>'+esc(d.invoiceNo)+'</b><br><span style="font-size:11px;color:var(--muted)">'+esc(d.contractNos)+'</span></td>'+
+       '<td>'+esc(d.customer.split('\r\n')[0])+'</td><td>'+esc(d.pod)+'</td><td>'+esc(d.shipDate)+'</td>'+
+       '<td>'+d.products.length+'</td><td><button class="btn btn-primary btn-sm" onclick="openDoc(\''+d.id+'\')">生成产地证</button></td></tr>';
+  });
+  body.innerHTML=h+'</tbody></table>';
+}
+
+function openDoc(id){
+  current=JSON.parse(JSON.stringify(DB.find(d=>d.id===id)));
+  invoiceRows=[];
+  document.getElementById('editInvoice').textContent=current.invoiceNo;
+  const map={f_contract:'contractNos',f_invoiceNo:'invoiceNo',f_invoiceDate:'invoiceDate',f_shipDate:'shipDate',f_pol:'pol',f_pod:'pod',f_transport:'transport',f_vessel:'vessel',f_marks:'marks',f_regNo:'regNo',f_companyCn:'companyCn',f_companyEn:'companyEn',f_address:'address',f_customer:'customer'};
+  Object.keys(map).forEach(k=>document.getElementById(k).value=current[map[k]]||'');
+  renderProducts();
+  document.getElementById('editorCard').classList.remove('hidden');
+  document.getElementById('editorCard').scrollIntoView({behavior:'smooth'});
+  setMsg('已载入单据，可编辑信息并匹配清关发票清单数据。','ok');
+}
+
+function renderProducts(){
+  const tb=document.getElementById('prodBody');
+  tb.innerHTML=current.products.map((p,i)=>
+    '<tr class="prod-row">'+
+    '<td><input value="'+esc(p.en)+'" oninput="current.products['+i+'].en=this.value" placeholder="英文品名"><input style="margin-top:4px" value="'+esc(p.cn)+'" oninput="current.products['+i+'].cn=this.value" placeholder="中文品名"></td>'+
+    '<td><input value="'+esc(p.hs)+'" oninput="current.products['+i+'].hs=this.value"></td>'+
+    '<td><input type="number" step="1" value="'+p.qty+'" oninput="current.products['+i+'].qty=+this.value"></td>'+
+    '<td><input type="number" step="0.1" value="'+p.gw+'" oninput="current.products['+i+'].gw=+this.value"></td>'+
+    '<td><input type="number" step="0.01" value="'+p.amt+'" oninput="current.products['+i+'].amt=+this.value"></td>'+
+    '<td><button class="btn btn-danger btn-sm" onclick="current.products.splice('+i+',1);renderProducts()">删除</button></td></tr>').join('');
+}
+function addProduct(){current.products.push({en:'',cn:'',hs:'',qty:0,gw:0,amt:0});renderProducts();}
+function setMsg(t,type){document.getElementById('msg').innerHTML='<div class="notice '+type+'">'+esc(t)+'</div>';}
+
+function importInvoice(e){
+  const file=e.target.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    try{
+      const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      invoiceRows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
+      setMsg('已导入清关发票清单，共 '+invoiceRows.length+' 行，可执行“按品名匹配数据”。','ok');
+    }catch(err){setMsg('导入失败：'+err.message,'err');}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function autoMatch(){
+  if(!invoiceRows.length){setMsg('请先导入清关发票清单。','warn');return;}
+  let matched=0;
+  current.products.forEach(p=>{
+    const key=norm(p.en);
+    const row=invoiceRows.find(r=>r.some(c=>{const v=norm(c);return v&&(v===key||v.includes(key)||key.includes(v));}));
+    if(row){
+      const nums=row.map(c=>typeof c==='number'?c:(String(c).replace(/,/g,''))).map(c=>parseFloat(c)).filter(n=>!isNaN(n));
+      if(nums.length>=1)p.qty=nums[0];
+      if(nums.length>=2)p.gw=nums[1];
+      if(nums.length>=3)p.amt=nums[2];
+      matched++;
+    }
+  });
+  renderProducts();
+  setMsg('匹配完成，'+matched+' / '+current.products.length+' 个品名已提取对应数据。','ok');
+}
+function calcTotals(){
+  setMsg('合计：件数 '+current.products.reduce((s,p)=>s+(+p.qty||0),0)+'，毛重 '+current.products.reduce((s,p)=>s+(+p.gw||0),0).toFixed(1)+'，金额 '+current.products.reduce((s,p)=>s+(+p.amt||0),0).toFixed(2)+'（导出时自动汇总）。','ok');
+}
+
+/* ============ 基于原始模板生成产地证（保留格式） ============ */
+const TEMPLATE_GZ_B64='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';
+function b64ToArr(b64){const s=atob(b64);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}
+async function getTemplateBytes(){
+  const gz=b64ToArr(TEMPLATE_GZ_B64);
+  if(typeof DecompressionStream==='undefined') throw new Error('浏览器不支持解压，请使用新版 Chrome/Edge');
+  const stream=new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function setVal(ws,addr,val){
+  const c=ws[addr];
+  if(c){c.v=val;c.t=typeof val==='number'?'n':'s';}
+  else ws[addr]={t:typeof val==='number'?'n':'s',v:val};
+}
+
+async function generateCert(){
+  try{
+    const tpl=await getTemplateBytes();
+    const wb=XLSX.read(tpl,{type:'array',cellStyles:true});
+    const ws=wb.Sheets['Sheet1'];
+    const g=id=>document.getElementById(id).value.trim();
+    const names=current.products.map(p=>p.en).join('\r\n');
+    const hs=[...new Set(current.products.map(p=>p.hs).filter(Boolean))].join('\r\n');
+    setVal(ws,'A1','合同号：'+g('f_contract'));
+    setVal(ws,'B2',g('f_invoiceNo')); setVal(ws,'D2',g('f_invoiceDate'));
+    setVal(ws,'B3',g('f_shipDate')); setVal(ws,'D3',g('f_pol'));
+    setVal(ws,'B4',g('f_pod')); setVal(ws,'D4',g('f_transport'));
+    setVal(ws,'B5',g('f_vessel')); setVal(ws,'D5',g('f_marks'));
+    setVal(ws,'A8',names);
+    setVal(ws,'B8',hs);
+    setVal(ws,'C8',current.products.reduce((s,p)=>s+(+p.qty||0),0));
+    setVal(ws,'D8',+current.products.reduce((s,p)=>s+(+p.gw||0),0).toFixed(1));
+    setVal(ws,'E8',+current.products.reduce((s,p)=>s+(+p.amt||0),0).toFixed(2));
+    setVal(ws,'B9',g('f_regNo'));
+    setVal(ws,'B10',g('f_companyCn'));
+    setVal(ws,'A11',g('f_companyEn'));
+    setVal(ws,'C11',g('f_customer'));
+    setVal(ws,'A12',g('f_address'));
+    const out=XLSX.write(wb,{bookType:'xlsx',type:'array',cellStyles:true});
+    const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download=g('f_invoiceNo')+' FTA.xlsx';document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    setMsg('产地证已生成并下载：'+g('f_invoiceNo')+' FTA.xlsx','ok');
+  }catch(err){setMsg('生成失败：'+err.message,'err');}
+}
+</script>
+</body>
+</html>
